@@ -102,14 +102,13 @@
               {% for att in post.attachments.all %}
                 <li class="attachment-item attachment-item-dash">
                   <a href="{{ att.file.url }}" target="_blank" rel="noopener">{{ att.file_name }}</a>
-                  <form method="post" action="{% url 'dashboard_attachment_delete' att.pk %}" style="display:inline">
-                    {% csrf_token %}
-                    <button
-                      type="submit"
-                      class="btn-link-danger"
-                      onclick="return confirm('Remove this attachment?')"
-                    >Remove</button>
-                  </form>
+                  <!-- Belongs to a separate form below: forms cannot be nested -->
+                  <button
+                    type="submit"
+                    form="delete-attachment-{{ att.pk }}"
+                    class="btn-link-danger"
+                    onclick="return confirm('Remove this attachment?')"
+                  >Remove</button>
                 </li>
               {% endfor %}
             </ul>
@@ -121,6 +120,15 @@
           <a href="{% url 'dashboard_post_list' %}" class="btn btn-outline">Cancel</a>
         </div>
       </form>
+
+      {% if post %}
+        {% for att in post.attachments.all %}
+          <form method="post" id="delete-attachment-{{ att.pk }}"
+                action="{% url 'dashboard_attachment_delete' att.pk %}">
+            {% csrf_token %}
+          </form>
+        {% endfor %}
+      {% endif %}
     </div>
 
     <!-- Sidebar: publish settings -->

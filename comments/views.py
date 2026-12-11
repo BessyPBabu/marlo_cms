@@ -3,6 +3,8 @@ import logging
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
 from accounts.views import admin_required
@@ -68,7 +70,11 @@ def dashboard_comment_moderate(request, comment_id):
         logger.exception("Error moderating comment %s", comment_id)
         messages.error(request, "Could not update comment.")
 
-    next_url = request.POST.get('next', 'dashboard_comment_list')
+    next_url = request.POST.get('next', '')
+    if not (next_url.startswith('/') and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()},
+    )):
+        next_url = reverse('dashboard_comment_list')
     return redirect(next_url)
 
 

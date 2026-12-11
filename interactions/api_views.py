@@ -3,6 +3,7 @@ import logging
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from posts.models import Post
@@ -13,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 class LikeToggleAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'like'
 
     def post(self, request, slug):
         try:

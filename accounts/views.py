@@ -1,26 +1,24 @@
 import logging
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages, auth
+from django.contrib.auth.password_validation import validate_password
+from django.core.paginator import Paginator
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_http_methods
 
-from rest_framework_simplejwt.tokens import RefreshToken
+from marlo_cms import ratelimit
 
 from .forms import RegisterForm, ProfileUpdateForm, AdminUserForm
 from .models import CustomUser
 
 logger = logging.getLogger(__name__)
 
-
-def _get_jwt_for_user(user):
-    try:
-        return str(RefreshToken.for_user(user).access_token)
-    except Exception:
-        logger.exception("Could not generate JWT for user %s", user.pk)
-        return ''
+MAX_REGISTRATIONS_PER_HOUR = 10
+USERS_PER_PAGE = 25
 
 
 def _first_form_error(form):
@@ -40,9 +38,15 @@ def register_view(request):
     form = RegisterForm(request.POST or None)
 
     if request.method == 'POST':
+        throttle_key = f'register:{ratelimit.client_ip(request)}'
+        if cache.get(throttle_key, 0) >= MAX_REGISTRATIONS_PER_HOUR:
+            messages.error(request, "Too many accounts created from your network. Try again later.")
+            return render(request, 'accounts/register.html', {'form': form}, status=429)
         if form.is_valid():
             try:
                 user = form.save()
+                cache.add(throttle_key, 0, 60 * 60)
+                cache.incr(throttle_key)
                 auth.login(request, user)
                 logger.info("New user registered: %s (id=%s)", user.email, user.pk)
                 messages.success(request, f"Welcome to MARLO, {user.first_name}! Your account is ready.")
@@ -75,16 +79,16 @@ def login_view(request):
             messages.error(request, "Enter a valid email address.")
             return render(request, 'accounts/login.html')
 
+        if ratelimit.is_locked(request, email):
+            logger.warning("Locked-out login attempt for email: %s", email)
+            messages.error(request, "Too many failed attempts. Try again in 15 minutes.")
+            return render(request, 'accounts/login.html', status=429)
+
         user = auth.authenticate(request, username=email, password=password)
 
         if user is None:
             logger.warning("Failed login attempt for email: %s", email)
             messages.error(request, "Invalid email or password.")
-            return render(request, 'accounts/login.html')
-
-        if not user.is_active:
-            logger.warning("Inactive account login attempt: %s", email)
-            messages.error(request, "Your account has been disabled. Contact support.")
             return render(request, 'accounts/login.html')
 
         auth.login(request, user)
@@ -129,8 +133,7 @@ def profile_view(request):
         else:
             messages.error(request, _first_form_error(form))
 
-    jwt_token = _get_jwt_for_user(request.user)
-    return render(request, 'accounts/profile.html', {'form': form, 'jwt_token': jwt_token})
+    return render(request, 'accounts/profile.html', {'form': form})
 
 
 # ── Admin guard decorator ─────────────────────────────────────
@@ -168,35 +171,44 @@ def dashboard_home(request):
         logger.exception("Error loading dashboard stats for user %s", request.user.pk)
         context = {'total_users': 0, 'total_posts': 0, 'published_posts': 0, 'pending_comments': 0}
 
-    context['jwt_token'] = _get_jwt_for_user(request.user)
     return render(request, 'dashboard/index.html', context)
 
 
 @admin_required
 def user_list(request):
     try:
-        users = CustomUser.objects.all().order_by('-date_joined')
+        users = CustomUser.objects.all().order_by('-date_joined', '-pk')
     except Exception:
         logger.exception("Error fetching user list")
-        users = []
+        users = CustomUser.objects.none()
         messages.error(request, "Could not load users.")
-    return render(request, 'dashboard/user_list.html', {'users': users})
+    page_obj = Paginator(users, USERS_PER_PAGE).get_page(request.GET.get('page', 1))
+    return render(request, 'dashboard/user_list.html', {'users': page_obj, 'page_obj': page_obj})
+
+
+def _password_error(raw_password, user):
+    if not raw_password:
+        return None
+    try:
+        validate_password(raw_password, user=user)
+    except ValidationError as exc:
+        return ' '.join(exc.messages)
+    return None
 
 
 @admin_required
 def user_create(request):
-    form = AdminUserForm(request.POST or None)
+    form = AdminUserForm(request.POST or None, acting_user=request.user)
     # We track a separate password error so we can highlight the field in the template
     password_error = None
 
     if request.method == 'POST':
-        raw_password = request.POST.get('password', '').strip()
+        # Not stripped: the login form compares the password exactly as typed
+        raw_password = request.POST.get('password', '')
+        form_ok = form.is_valid()
+        password_error = _password_error(raw_password, form.instance)
 
-        # Validate password length before checking the rest of the form
-        if raw_password and len(raw_password) < 8:
-            password_error = "Password must be at least 8 characters."
-
-        if form.is_valid() and not password_error:
+        if form_ok and not password_error:
             try:
                 user = form.save(commit=False)
                 if raw_password:
@@ -211,10 +223,7 @@ def user_create(request):
                 logger.exception("Error creating user by admin %s", request.user.pk)
                 messages.error(request, "Could not create user. Please try again.")
         else:
-            if password_error:
-                messages.error(request, password_error)
-            elif not form.is_valid():
-                messages.error(request, _first_form_error(form))
+            messages.error(request, password_error or _first_form_error(form))
 
     return render(request, 'dashboard/user_form.html', {
         'form':           form,
@@ -226,25 +235,42 @@ def user_create(request):
 @admin_required
 def user_edit(request, user_id):
     user = get_object_or_404(CustomUser, pk=user_id)
-    form = AdminUserForm(request.POST or None, instance=user)
+    if user.is_superuser and not request.user.is_superuser:
+        messages.error(request, "Only a superuser can edit a superuser account.")
+        return redirect('dashboard_user_list')
+
+    # A separate copy: form validation writes into its instance
+    form = AdminUserForm(request.POST or None, acting_user=request.user,
+                         instance=CustomUser.objects.get(pk=user.pk))
+    password_error = None
 
     if request.method == 'POST':
-        if form.is_valid():
+        raw_password = request.POST.get('password', '')
+        form_ok = form.is_valid()
+        password_error = _password_error(raw_password, form.instance)
+
+        if form_ok and not password_error:
             try:
-                form.save()
-                logger.info("Admin %s updated user: %s (id=%s)", request.user.email, user.email, user_id)
-                messages.success(request, f"User {user.email} updated.")
+                updated = form.save(commit=False)
+                if raw_password:
+                    updated.set_password(raw_password)
+                updated.save()
+                if raw_password and updated.pk == request.user.pk:
+                    auth.update_session_auth_hash(request, updated)
+                logger.info("Admin %s updated user: %s (id=%s)", request.user.email, updated.email, user_id)
+                messages.success(request, f"User {updated.email} updated.")
                 return redirect('dashboard_user_list')
             except Exception:
                 logger.exception("Error updating user %s by admin %s", user_id, request.user.pk)
                 messages.error(request, "Could not update user. Please try again.")
         else:
-            messages.error(request, _first_form_error(form))
+            messages.error(request, password_error or _first_form_error(form))
 
     return render(request, 'dashboard/user_form.html', {
-        'form':        form,
-        'action':      'Edit',
-        'target_user': user,
+        'form':           form,
+        'action':         'Edit',
+        'target_user':    user,
+        'password_error': password_error,
     })
 
 
@@ -255,6 +281,10 @@ def user_delete(request, user_id):
 
     if user == request.user:
         messages.error(request, "You cannot delete your own account.")
+        return redirect('dashboard_user_list')
+
+    if user.is_superuser and not request.user.is_superuser:
+        messages.error(request, "Only a superuser can delete a superuser account.")
         return redirect('dashboard_user_list')
 
     try:

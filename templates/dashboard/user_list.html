@@ -50,7 +50,7 @@
                 <a href="{% url 'dashboard_user_edit' u.pk %}" class="btn-action btn-action-edit">Edit</a>
                 {% if u != request.user %}
                   <form method="post" action="{% url 'dashboard_user_delete' u.pk %}"
-                        onsubmit="return confirm('Delete {{ u.username }}? This cannot be undone.')">
+                        onsubmit="return confirm('Delete {{ u.username|escapejs }}? This cannot be undone.')">
                     {% csrf_token %}
                     <button type="submit" class="btn-action btn-action-delete">Delete</button>
                   </form>
@@ -64,6 +64,18 @@
       </tbody>
     </table>
   </div>
+
+  {% if page_obj.has_other_pages %}
+    <nav class="pagination-nav" aria-label="Users pagination">
+      {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}" class="page-btn">← Prev</a>
+      {% endif %}
+      <span class="page-info">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}" class="page-btn">Next →</a>
+      {% endif %}
+    </nav>
+  {% endif %}
 
 </div>
 {% endblock %}

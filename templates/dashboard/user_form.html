@@ -100,24 +100,30 @@
 
       </div>
 
-      <!-- Password (create only) -->
-      {% if action == 'Create' %}
-        <div class="form-group">
-          <label class="form-label" for="id_password">Password</label>
-          <input
-            type="password"
-            id="id_password"
-            name="password"
-            class="form-control {% if password_error %}is-invalid{% endif %}"
-            placeholder="Min 8 characters"
-            autocomplete="new-password"
-          />
-          <span class="form-hint">Leave blank to set an unusable password — the user must reset it.</span>
-          {% if password_error %}
-            <span class="form-error">{{ password_error }}</span>
+      <!-- Password -->
+      <div class="form-group">
+        <label class="form-label" for="id_password">
+          {% if action == 'Create' %}Password{% else %}New password{% endif %}
+        </label>
+        <input
+          type="password"
+          id="id_password"
+          name="password"
+          class="form-control {% if password_error %}is-invalid{% endif %}"
+          placeholder="Min 8 characters"
+          autocomplete="new-password"
+        />
+        <span class="form-hint">
+          {% if action == 'Create' %}
+            Leave blank to create the account without a password. It cannot sign in until you set one here.
+          {% else %}
+            Leave blank to keep the current password.
           {% endif %}
-        </div>
-      {% endif %}
+        </span>
+        {% if password_error %}
+          <span class="form-error">{{ password_error }}</span>
+        {% endif %}
+      </div>
 
       <!-- Role + Flags row -->
       <div class="form-row">
@@ -132,7 +138,7 @@
             {% endfor %}
           </select>
           <span class="form-hint">
-            Setting Staff/Admin below automatically upgrades the role to Admin.
+            Role and the Staff / Admin box mean the same thing; changing either one updates both.
           </span>
         </div>
 

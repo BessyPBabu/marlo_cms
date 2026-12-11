@@ -1,8 +1,10 @@
 import logging
 
+from django.core.paginator import Paginator
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from posts.models import Post
@@ -11,9 +13,24 @@ from .serializers import CommentSerializer, CommentModerateSerializer
 
 logger = logging.getLogger(__name__)
 
+COMMENTS_PER_PAGE = 100
+
+
+def _comment_page(request, queryset):
+    """A plain list as before, capped; `?page=` reads further, X-Total-Count says how many."""
+    paginator = Paginator(queryset.order_by('-created_at', '-pk'), COMMENTS_PER_PAGE)
+    page = paginator.get_page(request.query_params.get('page', 1))
+    response = Response(CommentSerializer(page.object_list, many=True).data)
+    response['X-Total-Count'] = paginator.count
+    return response
+
 
 class CommentListCreateAPIView(APIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_scope = 'comment'
+
+    def get_throttles(self):
+        return [ScopedRateThrottle()] if self.request.method == 'POST' else []
 
     def get(self, request, slug):
         try:
@@ -22,8 +39,7 @@ class CommentListCreateAPIView(APIView):
             return Response({'detail': 'Post not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         comments = post.comments.filter(status='approved').select_related('user')
-        serializer = CommentSerializer(comments, many=True)
-        return Response(serializer.data)
+        return _comment_page(request, comments)
 
     def post(self, request, slug):
         try:
@@ -92,8 +108,7 @@ class AdminCommentListAPIView(APIView):
             qs = Comment.objects.select_related('user', 'post')
             if filter_status != 'all':
                 qs = qs.filter(status=filter_status)
-            serializer = CommentSerializer(qs, many=True)
-            return Response(serializer.data)
+            return _comment_page(request, qs)
         except Exception:
             logger.exception("Error fetching admin comment list")
             return Response({'detail': 'Server error.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
