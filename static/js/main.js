@@ -14,12 +14,18 @@ function showToast(message, type = 'info', duration = 4500) {
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = `
-    <span class="toast-msg">${message}</span>
-    <button class="toast-close" aria-label="Dismiss">&#x2715;</button>
-  `;
+  // textContent, never innerHTML: messages can contain user-supplied text
+  const text = document.createElement('span');
+  text.className = 'toast-msg';
+  text.textContent = message;
 
-  toast.querySelector('.toast-close').addEventListener('click', () => dismissToast(toast));
+  const close = document.createElement('button');
+  close.className = 'toast-close';
+  close.setAttribute('aria-label', 'Dismiss');
+  close.textContent = '\u2715';
+  close.addEventListener('click', () => dismissToast(toast));
+
+  toast.append(text, close);
   container.appendChild(toast);
 
   // Trigger CSS transition
@@ -37,22 +43,19 @@ function dismissToast(toast) {
   setTimeout(() => toast.remove(), 300);
 }
 
-// ── Utility: authorised fetch ────────────────────────────────
+// ── Utility: fetch with CSRF token ────────────────────────────────
 function apiFetch(url, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
     ...options.headers,
   };
-  if (MARLO.jwtToken) {
-    headers['Authorization'] = `Bearer ${MARLO.jwtToken}`;
-  }
   if (
     MARLO.csrfToken &&
     ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase())
   ) {
     headers['X-CSRFToken'] = MARLO.csrfToken;
   }
-  return fetch(url, { ...options, headers });
+  return fetch(url, { ...options, headers, credentials: 'same-origin' });
 }
 
 // ── Like / Unlike ────────────────────────────────────────────
@@ -61,7 +64,7 @@ function initLikeButton() {
   if (!btn) return;
 
   btn.addEventListener('click', async () => {
-    if (!MARLO.jwtToken) {
+    if (!MARLO.isAuthenticated) {
       window.location.href = '/login/?next=' + window.location.pathname;
       return;
     }
@@ -72,7 +75,7 @@ function initLikeButton() {
     try {
       const res = await apiFetch(`/api/interactions/like/${slug}/`, { method: 'POST' });
 
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
         showToast('Please log in to like this post.', 'info');
         btn.disabled = false;
         return;
@@ -120,7 +123,7 @@ function initCommentForm() {
   if (!submitBtn || !textarea) return;
 
   submitBtn.addEventListener('click', async () => {
-    if (!MARLO.jwtToken) {
+    if (!MARLO.isAuthenticated) {
       window.location.href = '/login/?next=' + window.location.pathname + '#comments';
       return;
     }
@@ -160,8 +163,10 @@ function initCommentForm() {
         const err = await res.json().catch(() => ({}));
         const msg = err.body ? err.body.join(', ') : 'Invalid comment. Please check your input.';
         showToast(msg, 'error');
-      } else if (res.status === 401) {
-        showToast('Your session expired. Please log in again.', 'info');
+      } else if (res.status === 401 || res.status === 403) {
+        showToast('Your session expired. Please reload and log in again.', 'info');
+      } else if (res.status === 429) {
+        showToast('You are commenting too fast. Wait a minute and try again.', 'warning');
       } else {
         showToast('Could not submit comment. Please try again.', 'error');
       }
@@ -238,15 +243,16 @@ function initSidebarToggle() {
 // Convert any server-rendered .alert elements into toasts on load
 function initServerAlerts() {
   document.querySelectorAll('.alert').forEach(alert => {
-    const text = alert.querySelector('.alert-msg')?.textContent
-               || alert.textContent.replace('×', '').trim();
+    // Only flash messages; error summaries and notices stay on the page
+    const text = alert.querySelector('.alert-msg')?.textContent;
+    if (!text) return;
 
     let type = 'info';
     if (alert.classList.contains('alert-success')) type = 'success';
     else if (alert.classList.contains('alert-error')) type = 'error';
     else if (alert.classList.contains('alert-warning')) type = 'warning';
 
-    if (text) showToast(text, type);
+    showToast(text, type);
 
     // Hide the inline alert since we've converted it to a toast
     alert.style.display = 'none';

@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from accounts.serializers import UserPublicSerializer
 from .models import Post, Attachment
+from .validators import validate_content, validate_title
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,14 @@ class PostDetailSerializer(serializers.ModelSerializer):
 class PostWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Post
-        fields = ('title', 'content', 'cover_image', 'status')
+        fields = ('id', 'slug', 'title', 'content', 'cover_image', 'status')
+        read_only_fields = ('id', 'slug')
+
+    def validate_title(self, value):
+        return validate_title(value)
+
+    def validate_content(self, value):
+        return validate_content(value)
 
     def create(self, validated_data):
         try:

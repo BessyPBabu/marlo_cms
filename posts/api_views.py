@@ -1,6 +1,6 @@
 import logging
 
-from django.utils import timezone
+from django.core.exceptions import ValidationError
 from rest_framework import generics, status
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, IsAuthenticatedOrReadOnly
@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from .models import Post, Attachment
 from .serializers import PostListSerializer, PostDetailSerializer, PostWriteSerializer, AttachmentSerializer
+from .validators import attachment_content_type, validate_attachment
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ class PostListAPIView(generics.ListAPIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
-        qs = Post.objects.select_related('author')
+        qs = Post.objects.select_related('author').with_counts()
         # Admins can see all posts; others see only published
         if self.request.user.is_staff:
             return qs
@@ -31,7 +32,7 @@ class PostDetailAPIView(APIView):
     def get(self, request, slug):
         try:
             post = Post.objects.select_related('author').prefetch_related(
-                'attachments', 'likes', 'comments'
+                'attachments'
             ).get(slug=slug, status='published')
         except Post.DoesNotExist:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
@@ -52,8 +53,6 @@ class PostCreateAPIView(generics.CreateAPIView):
     def perform_create(self, serializer):
         try:
             post = serializer.save(author=self.request.user)
-            if post.status == 'published':
-                Post.objects.filter(pk=post.pk).update(published_at=timezone.now())
             logger.info("Post created via API: %s by %s", post.title, self.request.user.email)
         except Exception:
             logger.exception("API post create failed")
@@ -93,15 +92,17 @@ class AttachmentUploadAPIView(APIView):
         if not file:
             return Response({'detail': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if file.size > 20 * 1024 * 1024:
-            return Response({'detail': 'File exceeds 20 MB limit.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_attachment(file)
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
             attachment = Attachment.objects.create(
                 post=post,
                 file=file,
-                file_name=file.name,
-                file_type=file.content_type,
+                file_name=file.name[-255:],
+                file_type=attachment_content_type(file.name),
             )
             logger.info("Attachment uploaded for post %s: %s", post_id, file.name)
             return Response(AttachmentSerializer(attachment).data, status=status.HTTP_201_CREATED)

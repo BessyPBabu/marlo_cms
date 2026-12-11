@@ -1,5 +1,7 @@
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
+
+from marlo_cms.test_utils import TEST_STORAGES
 from django.utils import timezone
 
 from accounts.models import CustomUser
@@ -7,7 +9,6 @@ from posts.models import Post
 from .models import Comment
 from .serializers import CommentSerializer
 
-SIMPLE_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 
 
 # ── Helpers ───────────────────────────────────────────────────
@@ -283,7 +284,7 @@ class CommentModerateAPITest(TestCase):
 
 # ── Dashboard comment views ───────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class DashboardCommentViewTest(TestCase):
 
     def setUp(self):

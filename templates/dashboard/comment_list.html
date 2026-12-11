@@ -58,7 +58,7 @@
                   <form method="post" action="{% url 'dashboard_comment_moderate' comment.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="approve" />
-                    <input type="hidden" name="next" value="dashboard_comment_list" />
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}" />
                     <button type="submit" class="btn-action btn-action-approve">Approve</button>
                   </form>
                 {% endif %}
@@ -67,6 +67,7 @@
                   <form method="post" action="{% url 'dashboard_comment_moderate' comment.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="block" />
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}" />
                     <button type="submit" class="btn-action btn-action-block">Block</button>
                   </form>
                 {% endif %}

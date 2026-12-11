@@ -31,7 +31,7 @@
             <div class="post-meta">
               <span class="post-author">{{ post.author.get_full_name|default:post.author.username }}</span>
               <span class="post-dot">·</span>
-              <span class="post-date">{{ post.published_at|date:"M d, Y"|default:post.created_at|date:"M d, Y" }}</span>
+              <span class="post-date">{{ post.published_at|default:post.created_at|date:"M d, Y" }}</span>
             </div>
 
             <h2 class="post-card-title">

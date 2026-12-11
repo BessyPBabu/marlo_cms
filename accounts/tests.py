@@ -1,11 +1,11 @@
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 
+from marlo_cms.test_utils import TEST_STORAGES
+
 from .forms import RegisterForm
 from .models import CustomUser
 
-# Bypass WhiteNoise manifest requirement during tests
-SIMPLE_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 
 
 # ── Helpers ───────────────────────────────────────────────────
@@ -192,7 +192,7 @@ class RegisterFormTest(TestCase):
 
 # ── View tests: register ──────────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class RegisterViewTest(TestCase):
 
     def setUp(self):
@@ -250,7 +250,7 @@ class RegisterViewTest(TestCase):
 
 # ── View tests: login ─────────────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class LoginViewTest(TestCase):
 
     def setUp(self):
@@ -325,7 +325,7 @@ class LoginViewTest(TestCase):
 
 # ── View tests: logout ────────────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class LogoutViewTest(TestCase):
 
     def setUp(self):
@@ -345,7 +345,7 @@ class LogoutViewTest(TestCase):
 
 # ── View tests: profile ───────────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class ProfileViewTest(TestCase):
 
     def setUp(self):
@@ -389,7 +389,7 @@ class ProfileViewTest(TestCase):
 
 # ── Admin dashboard user views ────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class DashboardUserViewsTest(TestCase):
 
     def setUp(self):

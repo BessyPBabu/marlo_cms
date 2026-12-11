@@ -1,11 +1,12 @@
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 
+from marlo_cms.test_utils import TEST_STORAGES
+
 from accounts.models import CustomUser
 from .forms import PostForm
 from .models import Post, Attachment
 
-SIMPLE_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 
 
 # ── Helpers ───────────────────────────────────────────────────
@@ -175,7 +176,7 @@ class PostFormTest(TestCase):
 
 # ── Public view tests ─────────────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class PostListViewTest(TestCase):
 
     def setUp(self):
@@ -208,7 +209,7 @@ class PostListViewTest(TestCase):
         self.assertEqual(len(resp.context['page_obj'].object_list), 3)
 
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class PostDetailViewTest(TestCase):
 
     def setUp(self):
@@ -269,7 +270,7 @@ class PostDetailViewTest(TestCase):
 
 # ── Admin dashboard post views ────────────────────────────────
 
-@override_settings(STATICFILES_STORAGE=SIMPLE_STORAGE)
+@override_settings(STORAGES=TEST_STORAGES)
 class DashboardPostViewsTest(TestCase):
 
     def setUp(self):

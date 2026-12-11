@@ -8,6 +8,12 @@
     <!-- Main article -->
     <article class="post-detail">
 
+      {% if is_draft %}
+        <div class="alert alert-warning" role="status">
+          Draft preview: only administrators can see this page.
+        </div>
+      {% endif %}
+
       <!-- Post header -->
       <header class="post-detail-header">
         <div class="post-meta">
@@ -19,7 +25,7 @@
           <span class="post-author">{{ post.author.get_full_name|default:post.author.username }}</span>
           <span class="post-dot">·</span>
           <span class="post-date">
-            {{ post.published_at|date:"F d, Y"|default:post.created_at|date:"F d, Y" }}
+            {{ post.published_at|default:post.created_at|date:"F d, Y" }}
           </span>
         </div>
 
@@ -35,7 +41,8 @@
             <span id="read-count">{{ post.read_count }}</span>&nbsp;reads
           </span>
 
-          {% if user.is_authenticated %}
+          {% if is_draft %}
+          {% elif user.is_authenticated %}
             <button
               id="like-btn"
               class="like-btn {% if liked %}liked{% endif %}"
@@ -105,7 +112,9 @@
       <section class="comments-section" id="comments">
         <h2 class="comments-title">Comments ({{ post.comment_count }})</h2>
 
-        {% if user.is_authenticated %}
+        {% if is_draft %}
+          <div class="comment-login-prompt">Comments open once the post is published.</div>
+        {% elif user.is_authenticated %}
           <div class="comment-form-wrap">
             <div class="comment-author-avatar">
               {% if user.avatar %}
@@ -137,7 +146,7 @@
           </div>
         {% else %}
           <div class="comment-login-prompt">
-            <a href="{% url 'login' %}?next={{ request.path }}#comments">Log in to leave a comment</a>
+            <a href="{% url 'login' %}?next={{ request.path }}%23comments">Log in to leave a comment</a>
           </div>
         {% endif %}
 

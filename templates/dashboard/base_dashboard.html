@@ -115,11 +115,7 @@
     </div>
   </div>
 
-  {% if jwt_token %}
-    <script>window.MARLO = { jwtToken: "{{ jwt_token }}", csrfToken: "{{ csrf_token }}" };</script>
-  {% else %}
-    <script>window.MARLO = { jwtToken: null, csrfToken: "{{ csrf_token }}" };</script>
-  {% endif %}
+  <script>window.MARLO = { isAuthenticated: true, csrfToken: "{{ csrf_token }}" };</script>
 
   <script src="{% static 'js/main.js' %}"></script>
   {% block extra_js %}{% endblock %}
